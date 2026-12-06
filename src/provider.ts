@@ -3,7 +3,7 @@ import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { authHandler } from './auth-handler';
 import type { AuthProps, Env } from './env';
 import { type MemberContext, mcpHandler } from './mcp';
-import { memberForMcp } from './profiles';
+import { memberForMcp, updateProfileFields } from './profiles';
 
 export const SCOPE = 'skills:read';
 
@@ -32,7 +32,13 @@ export function createProvider(publicUrl: string) {
                         }
                     });
                 }
-                const extra: MemberContext = { sub: props.sub, sharedProfile: member.sharedProfile };
+                const sub = props.sub;
+                const extra: MemberContext = {
+                    sub,
+                    sharedProfile: member.sharedProfile,
+                    updateProfile: fields => updateProfileFields(env.DB, sub, fields),
+                    profileUrl: `${publicUrl}/profile`
+                };
                 return mcpHandler.fetch(request, {
                     authInfo: {
                         token: auth?.token ?? '',

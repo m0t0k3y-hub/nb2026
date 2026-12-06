@@ -13,7 +13,7 @@
 | `src/auth-handler.ts` / `src/google.ts` | MCP の同意画面（`/authorize`）、Google サインイン、`/callback` での会員判定 |
 | `src/site/site.ts` | 会員サイト（`/` 登録・ログイン、`/account`、`/logout`、`/account/delete` 退会、`/terms` 利用規約、`/privacy`） |
 | `src/site/admin.ts` | 会員管理画面（`/admin`、管理者のみ） |
-| `src/site/profile.ts` / `src/profiles.ts` | 会員のプロフィール（`/profile`）。MCP ツール `get_user_profile` でスキルから読める |
+| `src/site/profile.ts` / `src/profiles.ts` | 会員のプロフィール（`/profile`）。MCP ツール `get_user_profile` / `update_user_profile` でスキルから読み書きできる |
 | `src/users.ts` / `migrations/` | D1 の会員（`users`）とログインセッション（`sessions`） |
 | `test/` | スキル配信、会員サイト、OAuth フロー全体（DCR → 同意 → Google → 会員判定 → トークン → MCP）。D1 は Node 組み込みの SQLite で代用 |
 
@@ -22,9 +22,11 @@
 会員は `/profile` で、呼んでほしい名前・仕事や立場・好きなこと・相談の前に知っておいてほしいことを書ける。
 
 - MCP ツール `get_user_profile` は、**接続しているその会員自身の** プロフィールだけを返す（トークンの会員 ID で D1 から取得）
-- 「AI アシスタントにプロフィールを読み込ませる」をオフにすると、ツールは何も返さない
+- MCP ツール `update_user_profile` は、渡した項目だけをその会員自身のプロフィールに保存する（空文字で消去）。文字数の上限はページと同じ
+- 「AI アシスタントにプロフィールを読み書きさせる」をオフにすると、読み取りも更新もできない
+- 最後に誰が更新したかを `profiles.updated_via`（`web` / `ai`）に記録し、`/profile` に「AI アシスタントが更新」と表示する
 - 保存した内容は再接続なしで次のリクエストから反映される
-- 相談スキル（`jun-chan-consultation`、`shiori-chan-consultation`）は、会話の始めにこのツールを呼ぶよう SKILL.md に書いてある。ほかのスキルでも同じ一文を書けば使える
+- 相談スキル（`jun-chan-consultation`、`shiori-chan-consultation`）は、会話の始めに `get_user_profile` を呼び、相談者が望んだときだけ確認してから `update_user_profile` で残すよう SKILL.md に書いてある（相談内容そのものは保存しない）。ほかのスキルでも同じ一文を書けば使える
 
 ## 認証の仕組み
 

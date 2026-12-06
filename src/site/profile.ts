@@ -4,7 +4,10 @@ import { escape, page } from '../html';
 import { getProfile, parseProfileForm, PROFILE_FIELDS, type ProfileText, saveProfile } from '../profiles';
 import { currentUser, type User } from '../users';
 
-type FormValues = ProfileText & { share_with_ai: boolean };
+type FormValues = ProfileText & { share_with_ai: boolean; updated_at?: number | null; updated_via?: 'web' | 'ai' | null };
+
+const formatDate = (seconds: number) =>
+    new Date(seconds * 1000).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'medium', timeStyle: 'short' });
 
 function form(user: User, profile: FormValues, message?: { text: string; error?: boolean }): string {
     const fields = PROFILE_FIELDS.map(field => {
@@ -15,12 +18,13 @@ function form(user: User, profile: FormValues, message?: { text: string; error?:
         return `<div class="field"><label for="${field.key}">${field.label}</label>${input}<div class="meta">${escape(field.hint)}（${field.max} 文字まで）</div></div>`;
     }).join('');
     return `<h1>プロフィール</h1>
-<p class="muted">ここに書いた内容は、nb2026 のスキルを使うときに AI アシスタントが読み込みます。呼び方や、あらかじめ知っておいてほしいことを書いておくと、毎回説明しなくて済みます。どれも空欄のままでかまいません。</p>
+<p class="muted">ここに書いた内容は、nb2026 のスキルを使うときに AI アシスタントが読み込みます。呼び方や、あらかじめ知っておいてほしいことを書いておくと、毎回説明しなくて済みます。どれも空欄のままでかまいません。会話の中で AI アシスタントに頼んで更新してもらうこともできます。</p>
+${profile.updated_at ? `<p class="meta">最終更新: ${formatDate(profile.updated_at)}（${profile.updated_via === 'ai' ? 'AI アシスタントが更新' : 'このページで更新'}）</p>` : ''}
 ${message ? `<div class="card flash${message.error ? ' error' : ''}">${escape(message.text)}</div>` : ''}
 <form method="post" action="/profile" class="profile">
 ${fields}
-<div class="field check"><label><input type="checkbox" name="share_with_ai" value="1"${profile.share_with_ai ? ' checked' : ''}> AI アシスタントにプロフィールを読み込ませる</label>
-<div class="meta">オフにすると、保存した内容はスキルから読めなくなります（内容は残ります）。</div></div>
+<div class="field check"><label><input type="checkbox" name="share_with_ai" value="1"${profile.share_with_ai ? ' checked' : ''}> AI アシスタントにプロフィールを読み書きさせる</label>
+<div class="meta">オフにすると、AI アシスタントはプロフィールを読むことも更新することもできなくなります（保存した内容は残ります）。</div></div>
 <p><button class="btn">保存する</button></p>
 </form>
 <p class="muted note">プロフィールは、${escape(user.email)} で接続を許可した AI アシスタント（ChatGPT、Claude など）に送られ、その AI サービスの規約に従って扱われます。人に知られたくないことは書かないでください。</p>`;
