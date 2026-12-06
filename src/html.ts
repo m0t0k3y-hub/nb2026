@@ -47,6 +47,10 @@ nav{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .field input:not([type]),.field textarea{width:100%;font:inherit;padding:.5rem .7rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .field textarea{resize:vertical}
 .field.check label{font-weight:400}
+fieldset.field{border:0;padding:0}
+fieldset.field legend{font-weight:600;margin-bottom:.3rem;padding:0}
+.field label.choice{display:inline-block;font-weight:400;margin:0 1rem .4rem 0}
+.field #gender_note{margin-top:.2rem}
 .field .meta{font-size:.85rem;color:var(--muted);margin-top:.2rem}
 `;
 
