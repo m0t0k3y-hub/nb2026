@@ -68,3 +68,37 @@ describe('skills over MCP', () => {
         }
     });
 });
+
+describe('skill tools (for clients without the Skills extension)', () => {
+    it('lists list_skills and read_skill_file as read-only tools', async () => {
+        await connect();
+        const { tools } = await client!.listTools();
+        expect(tools.map(t => t.name).sort()).toEqual(['list_skills', 'read_skill_file']);
+        for (const tool of tools) expect(tool.annotations?.readOnlyHint).toBe(true);
+    });
+
+    it('lists skills and reads a SKILL.md and a supporting file through tools', async () => {
+        await connect();
+        const listed = await client!.callTool({ name: 'list_skills', arguments: {} });
+        const names = (listed.structuredContent as { skills: { name: string }[] }).skills.map(s => s.name);
+        expect(names).toEqual(['github-flow', 'jun-chan-consultation', 'shiori-chan-consultation']);
+
+        const main = await client!.callTool({ name: 'read_skill_file', arguments: { uri: 'skill://github-flow/SKILL.md' } });
+        expect(main.isError).toBeFalsy();
+        expect((main.content as { text: string }[])[0]!.text).toContain('# GitHub Flow');
+
+        const ref = await client!.callTool({
+            name: 'read_skill_file',
+            arguments: { uri: 'skill://github-flow/references/pr-checklist.md' }
+        });
+        expect((ref.content as { text: string }[])[0]!.text).toContain('Pull request checklist');
+    });
+
+    it('returns a tool error for an unknown or non-skill URI', async () => {
+        await connect();
+        for (const uri of ['skill://nope/SKILL.md', 'file:///etc/passwd', 'skill://constructor']) {
+            const result = await client!.callTool({ name: 'read_skill_file', arguments: { uri } });
+            expect(result.isError, uri).toBe(true);
+        }
+    });
+});
