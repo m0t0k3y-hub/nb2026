@@ -1,18 +1,13 @@
-import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
-import { memorySkillFiles, SkillsExtension } from '@modelcontextprotocol/server/ext/skills';
+import type { Env } from './env';
+import { createProvider } from './provider';
 
-import { skillFiles } from './generated/skills';
+// The resource URL comes from env, so build the provider on first request (once per isolate).
+let provider: { url: string; instance: ReturnType<typeof createProvider> } | undefined;
 
-// Build the catalog once per isolate (digests, sizes, frontmatter checks);
-// each request's server reuses it.
-const skills = await SkillsExtension.load(memorySkillFiles(skillFiles), {
-    onWarning: ({ path, message }) => console.warn(`skills: ${path}: ${message}`)
-});
-
-const handler = createMcpHandler(() => {
-    const server = new McpServer({ name: 'nb2026', version: '0.1.0' });
-    skills.attach(server);
-    return server;
-});
-
-export default handler;
+export default {
+    fetch(request, env, ctx) {
+        if (!env.PUBLIC_URL) return new Response('PUBLIC_URL is not configured', { status: 500 });
+        if (provider?.url !== env.PUBLIC_URL) provider = { url: env.PUBLIC_URL, instance: createProvider(env.PUBLIC_URL) };
+        return provider.instance.fetch(request, env, ctx);
+    }
+} satisfies ExportedHandler<Env>;

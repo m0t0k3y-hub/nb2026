@@ -3,5 +3,17 @@
   "name": "nb2026",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  "observability": { "enabled": true }
+  // Needed to fetch Client ID Metadata Documents (ChatGPT's preferred client registration).
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "observability": { "enabled": true },
+  "vars": {
+    // Public origin; the OAuth issuer and the MCP resource (${PUBLIC_URL}/mcp) derive from it.
+    // Overridden in .dev.vars for local development.
+    "PUBLIC_URL": "https://nb2026.m0t0k3y.workers.dev"
+  },
+  "kv_namespaces": [
+    // Grants, tokens and clients for @cloudflare/workers-oauth-provider.
+    { "binding": "OAUTH_KV", "id": "9a4e2d332c4540fe90771a8d7d3339cd" }
+  ]
+  // Secrets (set with `wrangler secret put`): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ALLOWED_EMAILS
 }
