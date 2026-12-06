@@ -30,14 +30,21 @@ describe('skills over MCP', () => {
         const skills = await connect();
         const { skills: entries, invalid } = await skills.list();
         expect(invalid).toEqual([]);
-        expect(entries.map(s => s.uri)).toEqual(['skill://github-flow/SKILL.md']);
-        expect(entries[0]!.frontmatter.name).toBe('github-flow');
+        expect(entries.map(s => s.uri)).toEqual([
+            'skill://github-flow/SKILL.md',
+            'skill://jun-chan-consultation/SKILL.md',
+            'skill://shiori-chan-consultation/SKILL.md'
+        ]);
+        for (const entry of entries) {
+            expect(entry.uri).toBe(`skill://${entry.frontmatter.name}/SKILL.md`);
+            expect(entry.frontmatter.description).toBeTruthy();
+        }
     });
 
     it('reads and verifies SKILL.md and a supporting file', async () => {
         const skills = await connect();
         const { skills: entries } = await skills.list();
-        const skill = entries[0]!;
+        const skill = entries.find(s => s.frontmatter.name === 'github-flow')!;
 
         const main = await skills.read(skill);
         expect(main.verified).toBe(true);
@@ -46,5 +53,18 @@ describe('skills over MCP', () => {
         const ref = await skills.read(skill, 'references/pr-checklist.md');
         expect(ref.verified).toBe(true);
         expect(ref.text).toContain('Pull request checklist');
+    });
+
+    it('serves every file in every manifest with a matching digest', async () => {
+        const skills = await connect();
+        const { skills: entries } = await skills.list();
+        for (const skill of entries) {
+            expect(Array.isArray(skill.resources)).toBe(true);
+            const root = skill.uri.slice(0, -'SKILL.md'.length);
+            for (const file of skill.resources as { uri: string }[]) {
+                const read = await skills.read(skill, file.uri.slice(root.length));
+                expect(read.verified, file.uri).toBe(true);
+            }
+        }
     });
 });
