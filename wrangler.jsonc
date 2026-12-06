@@ -14,6 +14,10 @@
   "kv_namespaces": [
     // Grants, tokens and clients for @cloudflare/workers-oauth-provider.
     { "binding": "OAUTH_KV", "id": "9a4e2d332c4540fe90771a8d7d3339cd" }
+  ],
+  "d1_databases": [
+    // Website members and sessions. Schema: migrations/ (wrangler d1 migrations apply nb2026).
+    { "binding": "DB", "database_name": "nb2026", "database_id": "b9bfde5e-bad4-4e8f-88bc-2a1cbdae0435", "migrations_dir": "migrations" }
   ]
-  // Secrets (set with `wrangler secret put`): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ALLOWED_EMAILS
+  // Secrets (set with `wrangler secret put`): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
 }

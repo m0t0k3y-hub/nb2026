@@ -1,6 +1,6 @@
 # nb2026
 
-[Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview)（SEP-2640, `io.modelcontextprotocol/skills`）で Agent Skills を配信する MCP サーバー。Cloudflare Workers 上で動作し、OAuth 2.1（Google サインイン + メール許可リスト）で保護する。
+[Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview)（SEP-2640, `io.modelcontextprotocol/skills`）で Agent Skills を配信する MCP サーバー。Cloudflare Workers 上で動作し、OAuth 2.1 で保護する。Web サイトで Google アカウントで登録した会員だけが MCP に接続できる。
 
 ## 構成
 
@@ -10,8 +10,10 @@
 | `scripts/bundle-skills.mjs` | `skills/` を `src/generated/skills.ts` に埋め込む（Workers にはファイルシステムがないため） |
 | `src/mcp.ts` | MCP エンドポイント。`@modelcontextprotocol/server` v2.4.0 の `SkillsExtension` + `memorySkillFiles` で配信 |
 | `src/provider.ts` / `src/index.ts` | `@cloudflare/workers-oauth-provider` で `/mcp` を保護。Worker 自身が認可サーバー |
-| `src/auth-handler.ts` / `src/google.ts` | 同意画面（`/authorize`）、Google サインイン、`/callback` での許可リスト判定 |
-| `test/` | スキル配信（`SkillsClient` で一覧・読み込み・digest 検証）と OAuth フロー全体（DCR → 同意 → Google → トークン → MCP） |
+| `src/auth-handler.ts` / `src/google.ts` | MCP の同意画面（`/authorize`）、Google サインイン、`/callback` での会員判定 |
+| `src/site/site.ts` | 会員サイト（`/` 登録・ログイン、`/account`、`/logout`、`/account/delete` 退会、`/privacy`） |
+| `src/users.ts` / `migrations/` | D1 の会員（`users`）とログインセッション（`sessions`） |
+| `test/` | スキル配信、会員サイト、OAuth フロー全体（DCR → 同意 → Google → 会員判定 → トークン → MCP）。D1 は Node 組み込みの SQLite で代用 |
 
 ## 認証の仕組み
 
@@ -19,7 +21,18 @@
 - クライアント登録は CIMD（ChatGPT 推奨）と DCR（`/oauth/register`）の両方に対応。PKCE は S256 のみ
 - 認可レスポンスに `iss` を付ける（RFC 9207）ので、ChatGPT の固定リダイレクト `https://chatgpt.com/connector_platform_oauth_redirect` が使える
 - トークンの audience は `${PUBLIC_URL}/mcp`（RFC 8707）。スコープは `skills:read`
-- 同意画面で許可 → Google でサインイン → `ALLOWED_EMAILS` にある確認済みメールだけトークンを発行
+- 同意画面で許可 → Google でサインイン → D1 に **有効な会員** として登録済みの Google アカウント（`sub` で照合）だけトークンを発行。未登録なら登録ページへ案内する
+- MCP リクエストのたびに会員の状態を確認するので、利用停止（`status = 'suspended'`）や退会は即座に反映される。退会時は発行済みの OAuth グラントも取り消す
+
+## 会員の管理
+
+```bash
+# 会員一覧
+npx wrangler d1 execute nb2026 --remote --command "SELECT email, status, datetime(created_at, 'unixepoch') FROM users"
+# 利用停止 / 再開
+npx wrangler d1 execute nb2026 --remote --command "UPDATE users SET status = 'suspended' WHERE email = 'someone@example.com'"
+npx wrangler d1 execute nb2026 --remote --command "UPDATE users SET status = 'active' WHERE email = 'someone@example.com'"
+```
 
 ## Google OAuth の設定（初回のみ）
 
@@ -27,17 +40,29 @@
 2. 「クライアント」→「クライアントを作成」→ 種類「ウェブ アプリケーション」。承認済みのリダイレクト URI に次を登録する
    - `https://nb2026.m0t0k3y.workers.dev/callback`
    - `http://localhost:8787/callback`（ローカル開発用）
-3. 発行された値を Worker の secret に登録する（許可するメールはリポジトリに書かない）
+3. 発行された値を Worker の secret に登録する
 
 ```bash
 npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
-npx wrangler secret put ALLOWED_EMAILS   # 例: alice@gmail.com,bob@example.com
 ```
 
-ローカル開発では `.dev.vars.example` を `.dev.vars` にコピーして値を入れる（`.dev.vars` は gitignore 済み）。
+4. 一般公開するときは、OAuth 同意画面を「本番環境」に切り替える（テスト中はテストユーザーしかサインインできない）。アプリのホームページに `https://nb2026.m0t0k3y.workers.dev/`、プライバシーポリシーに `https://nb2026.m0t0k3y.workers.dev/privacy` を指定する
+
+ローカル開発では `.dev.vars.example` を `.dev.vars` にコピーして値を入れ、`npx wrangler d1 migrations apply nb2026 --local` でローカルの D1 を作る（`.dev.vars` は gitignore 済み）。
+
+## デプロイ
+
+スキーマを変えたときは、デプロイ前に本番の D1 にマイグレーションを適用する。
+
+```bash
+npx wrangler d1 migrations apply nb2026 --remote
+npm run deploy
+```
 
 ## クライアントからの接続
+
+先に `https://nb2026.m0t0k3y.workers.dev/` で登録しておく（接続時と同じ Google アカウント）。
 
 - **ChatGPT**: [chatgpt.com/plugins](https://chatgpt.com/plugins) →「+」→「Add custom MCP server」→ URL に `https://nb2026.m0t0k3y.workers.dev/mcp`、認証は OAuth
 - **Claude Code**: `claude mcp add --transport http nb2026 https://nb2026.m0t0k3y.workers.dev/mcp` のあと、セッション内の `/mcp` から認証する

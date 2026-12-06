@@ -10,11 +10,13 @@ export interface Env {
     /** Google OAuth client (Web application) credentials. Worker secrets. */
     GOOGLE_CLIENT_ID: string;
     GOOGLE_CLIENT_SECRET: string;
-    /** Comma-separated Google account emails allowed to sign in. Worker secret. */
-    ALLOWED_EMAILS: string;
+    /** Members (users) and website sessions. Anyone active here may connect to MCP. */
+    DB: D1Database;
 }
 
 /** Props stored on each grant; the MCP handler receives them as ctx.props. */
 export interface AuthProps {
+    /** Google account id; checked against D1 on every MCP request. */
+    sub: string;
     email: string;
 }

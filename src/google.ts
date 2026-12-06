@@ -70,11 +70,3 @@ export async function fetchGoogleUser(config: GoogleConfig, code: string, verifi
     if (!info.sub || !info.email) throw new Error('Google userinfo had no sub or email');
     return { sub: info.sub, email: info.email.toLowerCase(), emailVerified: info.email_verified === true };
 }
-
-export function isAllowed(email: string, allowList: string): boolean {
-    return allowList
-        .split(',')
-        .map(entry => entry.trim().toLowerCase())
-        .filter(Boolean)
-        .includes(email.toLowerCase());
-}
