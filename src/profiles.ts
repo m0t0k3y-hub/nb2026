@@ -5,6 +5,8 @@ export interface Profile {
     occupation: string;
     interests: string;
     about: string;
+    gender: Gender;
+    gender_note: string;
     share_with_ai: boolean;
     updated_at: number | null;
     updated_via: 'web' | 'ai' | null;
@@ -20,11 +22,44 @@ export const PROFILE_FIELDS = [
 
 export type ProfileText = Record<(typeof PROFILE_FIELDS)[number]['key'], string>;
 
+/** Gender is optional. "other" lets members describe it in their own words (gender_note). */
+export const GENDER_OPTIONS = [
+    { value: '', label: '答えない' },
+    { value: 'female', label: '女性' },
+    { value: 'male', label: '男性' },
+    { value: 'nonbinary', label: 'ノンバイナリー' },
+    { value: 'other', label: 'その他（自分の言葉で書く）' }
+] as const;
+export type Gender = (typeof GENDER_OPTIONS)[number]['value'];
+export const GENDER_NOTE_MAX = 50;
+export const isGender = (value: string): value is Gender => GENDER_OPTIONS.some(o => o.value === value);
+
+export type ProfileGender = { gender: Gender; gender_note: string };
+/** Everything a member can write, text fields and gender. */
+export type ProfileInput = ProfileText & ProfileGender;
+
+/** Validates a gender choice and its note. The note is dropped unless the choice is "other". */
+export function cleanGender(gender: string, note: string): ProfileGender | { error: string } {
+    if (!isGender(gender)) return { error: '性別の選択肢が正しくありません。' };
+    if (gender !== 'other') return { gender, gender_note: '' };
+    const gender_note = note.replace(/\s+/g, ' ').trim();
+    if ([...gender_note].length > GENDER_NOTE_MAX) return { error: `性別の説明は ${GENDER_NOTE_MAX} 文字以内で入力してください。` };
+    return { gender, gender_note };
+}
+
+/** How the member describes their gender, in words, for the AI assistant ('' if not answered). */
+export function genderText(profile: ProfileGender): string {
+    if (profile.gender === 'other') return profile.gender_note || 'その他';
+    return profile.gender ? GENDER_OPTIONS.find(o => o.value === profile.gender)!.label : '';
+}
+
 export const emptyProfile = (): Profile => ({
     nickname: '',
     occupation: '',
     interests: '',
     about: '',
+    gender: '',
+    gender_note: '',
     share_with_ai: true,
     updated_at: null,
     updated_via: null
@@ -35,7 +70,7 @@ const fromRow = (row: Row): Profile => ({ ...row, share_with_ai: row.share_with_
 
 export async function getProfile(db: D1Database, googleSub: string): Promise<Profile> {
     const row = await db
-        .prepare('SELECT nickname, occupation, interests, about, share_with_ai, updated_at, updated_via FROM profiles WHERE google_sub = ?')
+        .prepare('SELECT nickname, occupation, interests, about, gender, gender_note, share_with_ai, updated_at, updated_via FROM profiles WHERE google_sub = ?')
         .bind(googleSub)
         .first<Row>();
     return row ? fromRow(row) : emptyProfile();
@@ -52,23 +87,26 @@ export function cleanField(key: ProfileKey, raw: string): { value: string } | { 
 }
 
 /** Validates form input. Returns the cleaned profile, or the first error message. */
-export function parseProfileForm(form: FormData): { profile: ProfileText & { share_with_ai: boolean } } | { error: string } {
+export function parseProfileForm(form: FormData): { profile: ProfileInput & { share_with_ai: boolean } } | { error: string } {
     const text = {} as ProfileText;
     for (const field of PROFILE_FIELDS) {
         const cleaned = cleanField(field.key, String(form.get(field.key) ?? ''));
         if ('error' in cleaned) return cleaned;
         text[field.key] = cleaned.value;
     }
-    return { profile: { ...text, share_with_ai: form.get('share_with_ai') === '1' } };
+    const gender = cleanGender(String(form.get('gender') ?? ''), String(form.get('gender_note') ?? ''));
+    if ('error' in gender) return gender;
+    return { profile: { ...text, ...gender, share_with_ai: form.get('share_with_ai') === '1' } };
 }
 
-export async function saveProfile(db: D1Database, googleSub: string, profile: ProfileText & { share_with_ai: boolean }): Promise<void> {
+export async function saveProfile(db: D1Database, googleSub: string, profile: ProfileInput & { share_with_ai: boolean }): Promise<void> {
     await db
         .prepare(
-            `INSERT INTO profiles (google_sub, nickname, occupation, interests, about, share_with_ai, updated_at, updated_via)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'web')
+            `INSERT INTO profiles (google_sub, nickname, occupation, interests, about, gender, gender_note, share_with_ai, updated_at, updated_via)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'web')
              ON CONFLICT (google_sub) DO UPDATE SET nickname = excluded.nickname, occupation = excluded.occupation,
-               interests = excluded.interests, about = excluded.about, share_with_ai = excluded.share_with_ai,
+               interests = excluded.interests, about = excluded.about, gender = excluded.gender,
+               gender_note = excluded.gender_note, share_with_ai = excluded.share_with_ai,
                updated_at = excluded.updated_at, updated_via = 'web'`
         )
         .bind(
@@ -77,6 +115,8 @@ export async function saveProfile(db: D1Database, googleSub: string, profile: Pr
             profile.occupation,
             profile.interests,
             profile.about,
+            profile.gender,
+            profile.gender_note,
             profile.share_with_ai ? 1 : 0,
             Math.floor(Date.now() / 1000)
         )
@@ -94,6 +134,7 @@ export async function memberForMcp(
     const row = await db
         .prepare(
             `SELECT users.status, profiles.nickname, profiles.occupation, profiles.interests, profiles.about,
+                    profiles.gender, profiles.gender_note,
                     profiles.share_with_ai, profiles.updated_at, profiles.updated_via,
                     profiles.google_sub IS NOT NULL AS has_profile
              FROM users LEFT JOIN profiles USING (google_sub) WHERE users.google_sub = ?`
@@ -113,12 +154,13 @@ export async function memberForMcp(
 export async function updateProfileFields(
     db: D1Database,
     googleSub: string,
-    fields: Partial<ProfileText>
+    fields: Partial<ProfileInput>
 ): Promise<Profile> {
-    const keys = PROFILE_FIELDS.map(f => f.key).filter(key => fields[key] !== undefined);
+    const columns: (keyof ProfileInput)[] = [...PROFILE_FIELDS.map(f => f.key), 'gender', 'gender_note'];
+    const keys = columns.filter(key => fields[key] !== undefined);
     if (keys.length === 0) return getProfile(db, googleSub);
     const t = Math.floor(Date.now() / 1000);
-    // Column names come from PROFILE_FIELDS only, never from input.
+    // Column names come from the fixed list above, never from input.
     await db
         .prepare(
             `INSERT INTO profiles (google_sub, ${keys.join(', ')}, updated_at, updated_via) VALUES (?, ${keys.map(() => '?').join(', ')}, ?, 'ai')

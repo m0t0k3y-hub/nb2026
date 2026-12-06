@@ -213,3 +213,79 @@ describe('update_user_profile tool', () => {
         }
     });
 });
+
+describe('gender', () => {
+    it('offers optional choices, including non-binary and own words, with "not answered" as the default', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        const html = await (await h.call('/profile', { headers: { Cookie: session } })).text();
+        for (const label of ['答えない', '女性', '男性', 'ノンバイナリー', 'その他（自分の言葉で書く）']) expect(html).toContain(label);
+        expect(html).toMatch(/name="gender" value="" checked/);
+    });
+
+    it('saves a choice from the page and gives it to the AI in words', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { gender: 'nonbinary', gender_note: '使われない', share_with_ai: '1' });
+        expect(await getProfile(h.env.DB, '1')).toMatchObject({ gender: 'nonbinary', gender_note: '' });
+        const html = await (await h.call('/profile', { headers: { Cookie: session } })).text();
+        expect(html).toMatch(/name="gender" value="nonbinary" checked/);
+
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        const result = await h.callTool(token, 'get_user_profile');
+        expect(result.structuredContent).toMatchObject({ available: true, profile: { gender: 'ノンバイナリー' } });
+    });
+
+    it("passes the member's own words for 'other', and rejects unknown values or long notes", async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { gender: 'other', gender_note: ' X ジェンダー ', share_with_ai: '1' });
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        expect((await h.callTool(token, 'get_user_profile')).structuredContent.profile.gender).toBe('X ジェンダー');
+
+        expect((await save(session, { gender: 'robot', share_with_ai: '1' })).status).toBe(400);
+        const long = await save(session, { gender: 'other', gender_note: 'あ'.repeat(51), share_with_ai: '1' });
+        expect(long.status).toBe(400);
+        expect(await long.text()).toMatch(/name="gender" value="other" checked/); // what they picked is kept
+        expect((await getProfile(h.env.DB, '1')).gender_note).toBe('X ジェンダー');
+    });
+
+    it('is empty for the AI when not answered, and the tool tells it not to guess', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { nickname: 'みっちゃん', share_with_ai: '1' });
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        expect((await h.callTool(token, 'get_user_profile')).structuredContent.profile.gender).toBe('');
+        const list = await h.call('/mcp', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+        });
+        expect(await list.text()).toContain('never guess it from their name');
+    });
+
+    it('can be set, described and cleared through update_user_profile', async () => {
+        await h.signUpAs('1', 'a@example.com');
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+
+        let result = await h.callTool(token, 'update_user_profile', { gender_note: 'クエスチョニング' });
+        expect(result.structuredContent.changed).toEqual(['gender', 'gender_note']);
+        expect(await getProfile(h.env.DB, '1')).toMatchObject({ gender: 'other', gender_note: 'クエスチョニング' });
+
+        result = await h.callTool(token, 'update_user_profile', { gender: 'female' });
+        expect(result.structuredContent.changed).toEqual(['gender']);
+        expect(result.structuredContent.profile.gender).toBe('女性');
+        expect(await getProfile(h.env.DB, '1')).toMatchObject({ gender: 'female', gender_note: '' });
+
+        expect((await h.callTool(token, 'update_user_profile', { gender: 'male', gender_note: 'x' })).isError).toBe(true);
+        expect((await h.callTool(token, 'update_user_profile', { gender: 'robot' })).isError).toBe(true);
+
+        await h.callTool(token, 'update_user_profile', { gender: '' });
+        expect((await getProfile(h.env.DB, '1')).gender).toBe('');
+    });
+
+    it('is covered by both consultation skills', async () => {
+        await h.signUpAs('1', 'a@example.com');
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        for (const name of ['jun-chan-consultation', 'shiori-chan-consultation']) {
+            const result = await h.callTool(token, 'read_skill_file', { uri: `skill://${name}/SKILL.md` });
+            expect(result.content[0].text, name).toContain('`gender`');
+        }
+    });
+});
