@@ -107,7 +107,7 @@ async function account(request: Request, env: Env): Promise<Response> {
         `<h1>登録済みです</h1>
 <p class="muted">${escape(user.email)} でログインしています。</p>
 <div class="card"><strong>MCP サーバーの URL</strong><br><code>${escape(mcpUrl)}</code></div>
-<div class="card"><strong>プロフィール</strong><br>呼び方や、相談の前に知っておいてほしいことを書いておくと、スキルを使うときに AI アシスタントが読み込みます。<br><a href="/profile">プロフィールを編集する</a></div>
+<div class="card"><strong>プロフィール</strong><br>呼び方や、相談の前に知っておいてほしいことを書いておくと、スキルを使うときに AI アシスタントが読み込みます。会話の中で AI アシスタントに更新を頼むこともできます。<br><a href="/profile">プロフィールを編集する</a></div>
 <h2>ChatGPT から接続する</h2>
 <ol>
 <li><a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a> で「+」→「Add custom MCP server」を選ぶ</li>
@@ -235,7 +235,7 @@ function privacy(): Response {
 <li>AI アシスタントに許可した接続の記録（トークンはハッシュ化して保存）</li>
 </ul>
 <p>これらは本人確認、MCP サーバーへの接続の許可、スキルでの利用にだけ使います。退会するとすべて削除されます。</p>
-<p>プロフィールは、「AI アシスタントにプロフィールを読み込ませる」がオンのとき、会員が接続を許可した AI アシスタント（ChatGPT、Claude など）がスキルを使う際に読み込みます。送られた内容は、その AI サービスの規約に従って扱われます。</p>`
+<p>プロフィールは、「AI アシスタントにプロフィールを読み書きさせる」がオンのとき、会員が接続を許可した AI アシスタント（ChatGPT、Claude など）がスキルを使う際に読み込み、会員が頼んだときに更新します。送られた内容は、その AI サービスの規約に従って扱われます。</p>`
     );
 }
 

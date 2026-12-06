@@ -3,7 +3,7 @@ import { memorySkillFiles, SkillsExtension } from '@modelcontextprotocol/server/
 import * as z from 'zod/v4';
 
 import { skillFiles } from './generated/skills';
-import type { Profile } from './profiles';
+import { cleanField, type Profile, PROFILE_FIELDS, type ProfileText } from './profiles';
 
 // Build the catalog once per isolate (digests, sizes, frontmatter checks);
 // each request's server reuses it.
@@ -67,7 +67,27 @@ export interface MemberContext {
     sub: string;
     /** The member's profile if they share it with their AI assistant, else null. */
     sharedProfile: Profile | null;
+    /** Saves the given fields to this member's profile (bound to their id by provider.ts). */
+    updateProfile: (fields: Partial<ProfileText>) => Promise<Profile>;
+    /** The website page where the member can review and edit their profile. */
+    profileUrl: string;
 }
+
+const profileJson = (profile: Profile) => ({
+    nickname: profile.nickname,
+    occupation: profile.occupation,
+    interests: profile.interests,
+    about: profile.about,
+    updated_at: profile.updated_at ? new Date(profile.updated_at * 1000).toISOString() : null
+});
+
+const fieldSchema = (key: (typeof PROFILE_FIELDS)[number]['key'], what: string) => {
+    const field = PROFILE_FIELDS.find(f => f.key === key)!;
+    return z
+        .string()
+        .optional()
+        .describe(`${what} Up to ${field.max} characters. Omit to keep the current value; an empty string clears it.`);
+};
 
 function registerProfileTool(server: McpServer) {
     server.registerTool(
@@ -94,13 +114,7 @@ function registerProfileTool(server: McpServer) {
                     structuredContent: { available: false, reason }
                 };
             }
-            const data = {
-                nickname: profile.nickname,
-                occupation: profile.occupation,
-                interests: profile.interests,
-                about: profile.about,
-                updated_at: profile.updated_at ? new Date(profile.updated_at * 1000).toISOString() : null
-            };
+            const data = profileJson(profile);
             return {
                 content: [
                     {
@@ -114,11 +128,60 @@ function registerProfileTool(server: McpServer) {
     );
 }
 
+function registerProfileUpdateTool(server: McpServer) {
+    server.registerTool(
+        'update_user_profile',
+        {
+            title: 'Update user profile',
+            description:
+                "Save changes to the signed-in nb2026 member's own profile (the same fields get_user_profile returns). Only call this when the member asks to change their profile, or after you asked whether to save something they said and they agreed; tell them exactly what you will save. Never save consultation details, other people's information, or anything the member did not choose to keep. Pass only the fields to change.",
+            inputSchema: z.object({
+                nickname: fieldSchema('nickname', 'How the member wants to be addressed.'),
+                occupation: fieldSchema('occupation', 'Their work, role or situation.'),
+                interests: fieldSchema('interests', 'Things they like or are interested in.'),
+                about: fieldSchema('about', 'What they want their assistant to know before a consultation, e.g. how they like to be listened to.')
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+        },
+        async (args, ctx) => {
+            const member = ctx.http?.authInfo?.extra as MemberContext | undefined;
+            const error = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] });
+            if (!member) return error('No signed-in nb2026 member for this request.');
+            if (!member.sharedProfile) {
+                return error(
+                    `The member has turned off sharing their profile with AI assistants, so it cannot be read or changed here. They can turn it on or edit it themselves at ${member.profileUrl}`
+                );
+            }
+            const fields: Partial<ProfileText> = {};
+            for (const field of PROFILE_FIELDS) {
+                const raw = args[field.key];
+                if (raw === undefined) continue;
+                const cleaned = cleanField(field.key, raw);
+                if ('error' in cleaned) return error(cleaned.error);
+                fields[field.key] = cleaned.value;
+            }
+            if (Object.keys(fields).length === 0) return error('Pass at least one field to change.');
+
+            const saved = profileJson(await member.updateProfile(fields));
+            return {
+                content: [
+                    {
+                        type: 'text' as const,
+                        text: `Saved ${Object.keys(fields).join(', ')}. Tell the member what changed; they can review or edit it at ${member.profileUrl}\n${JSON.stringify(saved, null, 2)}`
+                    }
+                ],
+                structuredContent: { saved: true, changed: Object.keys(fields), profile: saved }
+            };
+        }
+    );
+}
+
 /** The MCP endpoint itself. It does no auth: index.ts only lets authorized requests reach it. */
 export const mcpHandler = createMcpHandler(() => {
     const server = new McpServer({ name: 'nb2026', version: '0.3.0' });
     skills.attach(server);
     registerSkillTools(server);
     registerProfileTool(server);
+    registerProfileUpdateTool(server);
     return server;
 });

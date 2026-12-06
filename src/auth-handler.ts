@@ -21,10 +21,10 @@ function consentPage(details: ConsentDescription, handle: string, headers: Heade
     const scopes = details.scope.map(scope => `<input type="hidden" name="scope" value="${escape(scope)}">`).join('');
     return page(
         `${details.clientName} を許可しますか`,
-        `<h1>${name} に nb2026 のスキルへのアクセスを許可しますか？</h1>
+        `<h1>${name} に nb2026 のスキルとプロフィールへのアクセスを許可しますか？</h1>
 <div class="card">${origin}<br>アクセス権の送り先: <strong>${escape(details.redirectHost)}</strong></div>
 ${details.redirectIsLoopback ? '<p class="warn"><strong>このコンピューター上のアプリに送られます。</strong>自分でサインインを始めた場合だけ続けてください。</p>' : ''}
-<p>許可すると Google でサインインします。nb2026 に登録済みの Google アカウントだけが使えます。</p>
+<p>許可すると、このアプリはスキルを読み、あなたのプロフィールを読み書きできるようになります（プロフィールの読み書きは、プロフィールページでいつでもオフにできます）。続けて Google でサインインします。nb2026 に登録済みの Google アカウントだけが使えます。</p>
 <form method="post">
 <input type="hidden" name="handle" value="${escape(handle)}">${scopes}
 <button class="btn" name="decision" value="approve">許可して Google でサインイン</button>

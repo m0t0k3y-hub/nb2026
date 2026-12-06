@@ -140,3 +140,76 @@ describe('consultation skills', () => {
         }
     });
 });
+
+describe('update_user_profile tool', () => {
+    it('changes only the given fields, clears with an empty string, and records the AI as the editor', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { nickname: 'みっちゃん', occupation: '学生', interests: 'パン', share_with_ai: '1' });
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+
+        const result = await h.callTool(token, 'update_user_profile', { nickname: '  もっちゃん ', interests: '' });
+        expect(result.isError).toBeFalsy();
+        expect(result.structuredContent.changed).toEqual(['nickname', 'interests']);
+        expect(await getProfile(h.env.DB, '1')).toMatchObject({ nickname: 'もっちゃん', occupation: '学生', interests: '', updated_via: 'ai' });
+
+        // The next read sees it without reconnecting, and the page says the AI changed it.
+        expect((await h.callTool(token, 'get_user_profile')).structuredContent.profile.nickname).toBe('もっちゃん');
+        const html = await (await h.call('/profile', { headers: { Cookie: session } })).text();
+        expect(html).toContain('AI アシスタントが更新');
+        expect(html).toContain('value="もっちゃん"');
+    });
+
+    it('creates the profile for a member who has none', async () => {
+        await h.signUpAs('1', 'a@example.com');
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        await h.callTool(token, 'update_user_profile', { about: '結論より先に話を聞いてほしい' });
+        expect(await getProfile(h.env.DB, '1')).toMatchObject({ about: '結論より先に話を聞いてほしい', share_with_ai: true });
+    });
+
+    it('marks a later edit on the page as made on the page', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        await h.callTool(token, 'update_user_profile', { nickname: 'A' });
+        await save(session, { nickname: 'B', share_with_ai: '1' });
+        expect(await getProfile(h.env.DB, '1')).toMatchObject({ nickname: 'B', updated_via: 'web' });
+    });
+
+    it('refuses when sharing is off', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { nickname: 'みっちゃん' }); // sharing unchecked
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        const result = await h.callTool(token, 'update_user_profile', { nickname: 'X' });
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain('/profile');
+        expect((await getProfile(h.env.DB, '1')).nickname).toBe('みっちゃん');
+    });
+
+    it('rejects over-long values and empty calls without saving', async () => {
+        await h.signUpAs('1', 'a@example.com');
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        const long = await h.callTool(token, 'update_user_profile', { nickname: 'あ'.repeat(51) });
+        expect(long.isError).toBe(true);
+        expect(long.content[0].text).toContain('50 文字以内');
+        expect((await h.callTool(token, 'update_user_profile', {})).isError).toBe(true);
+        expect((await getProfile(h.env.DB, '1')).updated_at).toBeNull();
+    });
+
+    it("only ever changes the connected member's own profile", async () => {
+        const alice = await h.signUpAs('1', 'a@example.com');
+        await save(alice, { nickname: 'アリス', share_with_ai: '1' });
+        await h.signUpAs('2', 'b@example.com');
+        const bobToken = await h.mcpTokenAs('2', 'b@example.com');
+        await h.callTool(bobToken, 'update_user_profile', { nickname: 'ボブ' });
+        expect((await getProfile(h.env.DB, '1')).nickname).toBe('アリス');
+        expect((await getProfile(h.env.DB, '2')).nickname).toBe('ボブ');
+    });
+
+    it('is described in both consultation skills', async () => {
+        await h.signUpAs('1', 'a@example.com');
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        for (const name of ['jun-chan-consultation', 'shiori-chan-consultation']) {
+            const result = await h.callTool(token, 'read_skill_file', { uri: `skill://${name}/SKILL.md` });
+            expect(result.content[0].text, name).toContain('update_user_profile');
+        }
+    });
+});
