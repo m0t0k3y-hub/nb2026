@@ -1,8 +1,9 @@
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 
 import { authHandler } from './auth-handler';
-import type { Env } from './env';
+import type { AuthProps, Env } from './env';
 import { mcpHandler } from './mcp';
+import { isActiveMember } from './users';
 
 export const SCOPE = 'skills:read';
 
@@ -15,7 +16,20 @@ export function createProvider(publicUrl: string) {
     return new OAuthProvider<Env>({
         apiRoute: '/mcp',
         apiHandler: {
-            fetch: request => mcpHandler.fetch(request)
+            // Membership is checked on every request, so suspending or deleting a member cuts
+            // off MCP at once, even for grants issued earlier.
+            async fetch(request, env, ctx) {
+                const props = (ctx as ExecutionContext & { props?: Partial<AuthProps> }).props;
+                if (!props?.sub || !(await isActiveMember(env.DB, props.sub))) {
+                    return new Response('Membership required', {
+                        status: 401,
+                        headers: {
+                            'WWW-Authenticate': `Bearer error="invalid_token", error_description="Not an active nb2026 member", resource_metadata="${publicUrl}/.well-known/oauth-protected-resource/mcp"`
+                        }
+                    });
+                }
+                return mcpHandler.fetch(request);
+            }
         },
         defaultHandler: authHandler,
         authorizeEndpoint: '/authorize',

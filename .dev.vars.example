@@ -2,4 +2,3 @@
 PUBLIC_URL=http://localhost:8787
 GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=xxxxxxxx
-ALLOWED_EMAILS=you@example.com
