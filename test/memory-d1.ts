@@ -41,7 +41,9 @@ export function memoryD1(): D1Database {
             db.exec('BEGIN');
             try {
                 const results = [];
-                for (const statement of statements) results.push(await statement.run());
+                for (const statement of statements) {
+                    results.push(/^\s*select/i.test(statement.sql) ? await statement.all() : await statement.run());
+                }
                 db.exec('COMMIT');
                 return results;
             } catch (error) {

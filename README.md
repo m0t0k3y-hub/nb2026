@@ -12,6 +12,7 @@
 | `src/provider.ts` / `src/index.ts` | `@cloudflare/workers-oauth-provider` で `/mcp` を保護。Worker 自身が認可サーバー |
 | `src/auth-handler.ts` / `src/google.ts` | MCP の同意画面（`/authorize`）、Google サインイン、`/callback` での会員判定 |
 | `src/site/site.ts` | 会員サイト（`/` 登録・ログイン、`/account`、`/logout`、`/account/delete` 退会、`/terms` 利用規約、`/privacy`） |
+| `src/site/admin.ts` | 会員管理画面（`/admin`、管理者のみ） |
 | `src/users.ts` / `migrations/` | D1 の会員（`users`）とログインセッション（`sessions`） |
 | `test/` | スキル配信、会員サイト、OAuth フロー全体（DCR → 同意 → Google → 会員判定 → トークン → MCP）。D1 は Node 組み込みの SQLite で代用 |
 
@@ -25,6 +26,19 @@
 - MCP リクエストのたびに会員の状態を確認するので、利用停止（`status = 'suspended'`）や退会は即座に反映される。退会時は発行済みの OAuth グラントも取り消す
 
 ## 会員の管理
+
+管理者（`role = 'admin'`）は `/admin` で会員の検索、利用停止・再開、管理者の付け外し、削除ができる。管理者以外には `/admin` は存在しないページ（404）に見える。自分自身は変更できない。
+
+- 利用停止: MCP に接続できなくなり、Web サイトからもログアウトされる。再開すると以前に許可した接続はそのまま使える
+- 削除: 会員情報と、許可済みの MCP 接続（OAuth グラント）を取り消す
+
+最初の管理者はコマンドで指定する（その会員が先にサイトで登録している必要がある）。
+
+```bash
+npx wrangler d1 execute nb2026 --remote --command "UPDATE users SET role = 'admin' WHERE email = 'you@example.com'"
+```
+
+コマンドで直接操作することもできる。
 
 ```bash
 # 会員一覧

@@ -4,6 +4,7 @@ import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import type { Env } from '../env';
 import { createVerifier, fetchGoogleUser, type GoogleConfig, googleAuthorizeUrl } from '../google';
 import { escape, page } from '../html';
+import { adminRoute } from './admin';
 import { skills } from '../mcp';
 import {
     createSession,
@@ -120,7 +121,7 @@ async function account(request: Request, env: Env): Promise<Response> {
 <p class="muted">登録情報を削除し、AI アシスタントに許可した接続もすべて取り消します。</p>
 <form method="post" action="/account/delete" onsubmit="return confirm('退会しますか？接続中の AI アシスタントからも使えなくなります。')">
 <button class="btn danger">退会する</button></form>`,
-        { signedIn: true }
+        { signedIn: true, admin: user.role === 'admin' }
     );
 }
 
@@ -239,6 +240,9 @@ export async function siteRoute(request: Request, env: Env): Promise<Response | 
     const { pathname } = new URL(request.url);
     const { method } = request;
     if (method === 'POST' && !sameOrigin(request, env)) return new Response('Forbidden', { status: 403 });
+
+    const admin = await adminRoute(request, env);
+    if (admin) return admin;
 
     if (pathname === '/' && method === 'GET') return home(request, env);
     if (pathname === '/login' && method === 'GET') return login(env);
