@@ -11,7 +11,7 @@
 | `src/mcp.ts` | MCP エンドポイント。`@modelcontextprotocol/server` v2.4.0 の `SkillsExtension` + `memorySkillFiles` で配信 |
 | `src/provider.ts` / `src/index.ts` | `@cloudflare/workers-oauth-provider` で `/mcp` を保護。Worker 自身が認可サーバー |
 | `src/auth-handler.ts` / `src/google.ts` | MCP の同意画面（`/authorize`）、Google サインイン、`/callback` での会員判定 |
-| `src/site/site.ts` | 会員サイト（`/` 登録・ログイン、`/account`、`/logout`、`/account/delete` 退会、`/privacy`） |
+| `src/site/site.ts` | 会員サイト（`/` 登録・ログイン、`/account`、`/logout`、`/account/delete` 退会、`/terms` 利用規約、`/privacy`） |
 | `src/users.ts` / `migrations/` | D1 の会員（`users`）とログインセッション（`sessions`） |
 | `test/` | スキル配信、会員サイト、OAuth フロー全体（DCR → 同意 → Google → 会員判定 → トークン → MCP）。D1 は Node 組み込みの SQLite で代用 |
 
@@ -47,7 +47,7 @@ npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 ```
 
-4. 一般公開するときは、OAuth 同意画面を「本番環境」に切り替える（テスト中はテストユーザーしかサインインできない）。アプリのホームページに `https://nb2026.m0t0k3y.workers.dev/`、プライバシーポリシーに `https://nb2026.m0t0k3y.workers.dev/privacy` を指定する
+4. 一般公開するときは、OAuth 同意画面を「本番環境」に切り替える（テスト中はテストユーザーしかサインインできない）。アプリのホームページに `https://nb2026.m0t0k3y.workers.dev/`、プライバシーポリシーに `https://nb2026.m0t0k3y.workers.dev/privacy`、利用規約に `https://nb2026.m0t0k3y.workers.dev/terms` を指定する
 
 ローカル開発では `.dev.vars.example` を `.dev.vars` にコピーして値を入れ、`npx wrangler d1 migrations apply nb2026 --local` でローカルの D1 を作る（`.dev.vars` は gitignore 済み）。
 
