@@ -43,6 +43,7 @@ export async function upsertUser(db: D1Database, googleSub: string, email: strin
 export async function deleteUser(db: D1Database, googleSub: string): Promise<void> {
     await db.batch([
         db.prepare('DELETE FROM sessions WHERE google_sub = ?').bind(googleSub),
+        db.prepare('DELETE FROM profiles WHERE google_sub = ?').bind(googleSub),
         db.prepare('DELETE FROM users WHERE google_sub = ?').bind(googleSub)
     ]);
 }

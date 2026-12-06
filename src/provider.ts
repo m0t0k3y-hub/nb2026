@@ -2,8 +2,8 @@ import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 
 import { authHandler } from './auth-handler';
 import type { AuthProps, Env } from './env';
-import { mcpHandler } from './mcp';
-import { isActiveMember } from './users';
+import { type MemberContext, mcpHandler } from './mcp';
+import { memberForMcp } from './profiles';
 
 export const SCOPE = 'skills:read';
 
@@ -19,8 +19,12 @@ export function createProvider(publicUrl: string) {
             // Membership is checked on every request, so suspending or deleting a member cuts
             // off MCP at once, even for grants issued earlier.
             async fetch(request, env, ctx) {
-                const props = (ctx as ExecutionContext & { props?: Partial<AuthProps> }).props;
-                if (!props?.sub || !(await isActiveMember(env.DB, props.sub))) {
+                const { props, auth } = ctx as ExecutionContext & {
+                    props?: Partial<AuthProps>;
+                    auth?: { token: string; clientId?: string; scope: string[]; expiresAt?: number };
+                };
+                const member = props?.sub ? await memberForMcp(env.DB, props.sub) : undefined;
+                if (!props?.sub || !member?.active) {
                     return new Response('Membership required', {
                         status: 401,
                         headers: {
@@ -28,7 +32,16 @@ export function createProvider(publicUrl: string) {
                         }
                     });
                 }
-                return mcpHandler.fetch(request);
+                const extra: MemberContext = { sub: props.sub, sharedProfile: member.sharedProfile };
+                return mcpHandler.fetch(request, {
+                    authInfo: {
+                        token: auth?.token ?? '',
+                        clientId: auth?.clientId ?? '',
+                        scopes: auth?.scope ?? [],
+                        expiresAt: auth?.expiresAt,
+                        extra: extra as unknown as Record<string, unknown>
+                    }
+                });
             }
         },
         defaultHandler: authHandler,

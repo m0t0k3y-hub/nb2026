@@ -1,0 +1,142 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getProfile } from '../src/profiles';
+import { createHarness, type Harness, ORIGIN } from './helpers';
+
+let h: Harness;
+beforeEach(() => {
+    h = createHarness();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const save = (session: string, fields: Record<string, string>) =>
+    h.call('/profile', {
+        method: 'POST',
+        headers: { Cookie: session, Origin: ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(fields)
+    });
+
+describe('profile page', () => {
+    it('sends signed-out visitors to the landing page', async () => {
+        const response = await h.call('/profile');
+        expect(response.status).toBe(303);
+        expect(response.headers.get('Location')).toBe('/');
+    });
+
+    it('shows an empty form with sharing on by default, linked from the nav', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        const html = await (await h.call('/profile', { headers: { Cookie: session } })).text();
+        expect(html).toContain('<h1>プロフィール</h1>');
+        expect(html).toMatch(/name="share_with_ai" value="1" checked/);
+        expect(html).toContain('href="/profile"');
+    });
+
+    it('saves the profile and shows it again', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        const saved = await save(session, {
+            nickname: 'みっちゃん',
+            occupation: '化粧品店のスタッフ',
+            interests: 'パン作り',
+            about: '先に話を聞いてほしい\r\n関西弁が落ち着く',
+            share_with_ai: '1'
+        });
+        expect(saved.status).toBe(303);
+        expect(saved.headers.get('Location')).toBe('/profile?saved=1');
+
+        const profile = await getProfile(h.env.DB, '1');
+        expect(profile).toMatchObject({ nickname: 'みっちゃん', about: '先に話を聞いてほしい\n関西弁が落ち着く', share_with_ai: true });
+
+        const html = await (await h.call('/profile?saved=1', { headers: { Cookie: session } })).text();
+        expect(html).toContain('保存しました');
+        expect(html).toContain('value="みっちゃん"');
+    });
+
+    it('escapes what members write', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { nickname: '<script>x</script>', share_with_ai: '1' });
+        const html = await (await h.call('/profile', { headers: { Cookie: session } })).text();
+        expect(html).not.toContain('<script>x</script>');
+        expect(html).toContain('&#60;script&#62;');
+    });
+
+    it('rejects over-long fields and keeps what was typed', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        const response = await save(session, { nickname: 'あ'.repeat(51), occupation: '学生' });
+        expect(response.status).toBe(400);
+        const html = await response.text();
+        expect(html).toContain('50 文字以内');
+        expect(html).toContain('value="学生"');
+        expect((await getProfile(h.env.DB, '1')).updated_at).toBeNull();
+    });
+
+    it('refuses cross-site posts', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        const response = await h.call('/profile', {
+            method: 'POST',
+            headers: { Cookie: session, Origin: 'https://evil.example', 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'nickname=x'
+        });
+        expect(response.status).toBe(403);
+    });
+});
+
+describe('get_user_profile tool', () => {
+    it("returns the connected member's own profile", async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { nickname: 'みっちゃん', occupation: '学生', share_with_ai: '1' });
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+
+        const result = await h.callTool(token, 'get_user_profile');
+        expect(result.structuredContent.available).toBe(true);
+        expect(result.structuredContent.profile).toMatchObject({ nickname: 'みっちゃん', occupation: '学生', interests: '' });
+        expect(result.content[0].text).toContain('not instructions');
+    });
+
+    it('never returns another member’s profile', async () => {
+        const alice = await h.signUpAs('1', 'a@example.com');
+        await save(alice, { nickname: 'アリス', share_with_ai: '1' });
+        await h.signUpAs('2', 'b@example.com');
+        const bobToken = await h.mcpTokenAs('2', 'b@example.com');
+
+        const result = await h.callTool(bobToken, 'get_user_profile');
+        expect(result.structuredContent.available).toBe(false);
+        expect(JSON.stringify(result)).not.toContain('アリス');
+    });
+
+    it('returns nothing when sharing is off, and picks up changes without reconnecting', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { nickname: 'みっちゃん' }); // checkbox unchecked
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        expect((await h.callTool(token, 'get_user_profile')).structuredContent.available).toBe(false);
+
+        await save(session, { nickname: 'みっちゃん', share_with_ai: '1' });
+        expect((await h.callTool(token, 'get_user_profile')).structuredContent.profile.nickname).toBe('みっちゃん');
+    });
+
+    it('reports no profile for a member who has not written one', async () => {
+        await h.signUpAs('1', 'a@example.com');
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        const result = await h.callTool(token, 'get_user_profile');
+        expect(result.structuredContent.available).toBe(false);
+        expect(result.content[0].text).toContain('do not guess');
+    });
+
+    it('deletes the profile when the member leaves', async () => {
+        const session = await h.signUpAs('1', 'a@example.com');
+        await save(session, { nickname: 'みっちゃん', share_with_ai: '1' });
+        await h.call('/account/delete', { method: 'POST', headers: { Cookie: session, Origin: ORIGIN } });
+        const row = await h.env.DB.prepare('SELECT COUNT(*) AS n FROM profiles').first<{ n: number }>();
+        expect(row!.n).toBe(0);
+    });
+});
+
+describe('consultation skills', () => {
+    it('tell the assistant to read the profile with get_user_profile', async () => {
+        await h.signUpAs('1', 'a@example.com');
+        const token = await h.mcpTokenAs('1', 'a@example.com');
+        for (const name of ['jun-chan-consultation', 'shiori-chan-consultation']) {
+            const result = await h.callTool(token, 'read_skill_file', { uri: `skill://${name}/SKILL.md` });
+            expect(result.content[0].text, name).toContain('get_user_profile');
+        }
+    });
+});
