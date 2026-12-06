@@ -127,6 +127,16 @@ describe('member website', () => {
         expect(await findUser(env.DB, '1001')).toBeNull();
     });
 
+    it('serves the terms of service and links it from every page', async () => {
+        const terms = await call('/terms');
+        expect(terms.status).toBe(200);
+        expect(await terms.text()).toContain('<h1>利用規約</h1>');
+        const home = await (await call('/')).text();
+        expect(home).toContain('href="/terms"');
+        expect(home).toContain('同意したものとみなします');
+        expect(await (await call('/privacy')).text()).toContain('href="/terms"');
+    });
+
     it('sends signed-out visitors from /account to the landing page', async () => {
         const response = await call('/account');
         expect(response.status).toBe(303);

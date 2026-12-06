@@ -24,6 +24,9 @@ code{background:var(--line);padding:.1rem .35rem;border-radius:4px;font-size:.9e
 .btn.danger{background:transparent;color:var(--danger);border-color:var(--danger)}
 form.inline{display:inline}
 ul.skills{padding-left:1.2rem}
+.terms h2{font-size:1.05rem}
+.terms ol{padding-left:1.4rem}
+.note{font-size:.9rem}
 `;
 
 export interface PageOptions {
@@ -45,7 +48,7 @@ export function page(title: string, body: string, options: PageOptions = {}): Re
 <title>${escape(title)}</title><style>${STYLE}</style></head><body>
 <header><a class="brand" href="/">nb2026</a>${nav}</header>
 <main>${body}</main>
-<footer><a href="/privacy">プライバシー</a></footer>
+<footer><a href="/terms">利用規約</a> · <a href="/privacy">プライバシー</a></footer>
 </body></html>`,
         { status: options.status ?? 200, headers }
     );
