@@ -2,10 +2,10 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { SkillsClient } from '@modelcontextprotocol/client/ext/skills';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import worker from '../src/index';
+import { mcpHandler } from '../src/mcp';
 
-// Route the client's HTTP calls straight into the worker's fetch handler.
-const inProcessFetch = (input: string | URL | Request, init?: RequestInit) => worker.fetch(new Request(input, init));
+// Route the client's HTTP calls straight into the MCP handler (auth is tested in oauth.test.ts).
+const inProcessFetch = async (input: string | URL | Request, init?: RequestInit) => mcpHandler.fetch(new Request(input, init));
 
 let client: Client | undefined;
 
