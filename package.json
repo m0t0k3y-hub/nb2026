@@ -1,0 +1,27 @@
+{
+  "name": "nb2026",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:skills": "node scripts/bundle-skills.mjs",
+    "predev": "npm run build:skills",
+    "dev": "wrangler dev",
+    "predeploy": "npm run build:skills",
+    "deploy": "wrangler deploy",
+    "pretypecheck": "npm run build:skills",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build:skills",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
+  }
+}
