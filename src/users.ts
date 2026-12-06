@@ -4,6 +4,7 @@ export interface User {
     google_sub: string;
     email: string;
     status: 'active' | 'suspended';
+    role: 'member' | 'admin';
     created_at: number;
     last_login_at: number;
 }
@@ -93,4 +94,31 @@ export async function endSession(db: D1Database, request: Request): Promise<stri
     const token = readCookie(request, SESSION_COOKIE);
     if (token) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
     return `${SESSION_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+export interface MemberPage {
+    users: User[];
+    total: number;
+}
+
+/** Members for the admin list, newest first, optionally filtered by an email substring. */
+export async function listUsers(db: D1Database, options: { query?: string; limit: number; offset: number }): Promise<MemberPage> {
+    const pattern = `%${(options.query ?? '').replace(/[\\%_]/g, c => `\\${c}`)}%`;
+    const where = "WHERE email LIKE ? ESCAPE '\\'";
+    const [rows, count] = await db.batch<User | { total: number }>([
+        db.prepare(`SELECT * FROM users ${where} ORDER BY created_at DESC, google_sub LIMIT ? OFFSET ?`).bind(pattern, options.limit, options.offset),
+        db.prepare(`SELECT COUNT(*) AS total FROM users ${where}`).bind(pattern)
+    ]);
+    return { users: (rows!.results ?? []) as User[], total: ((count!.results ?? [])[0] as { total: number } | undefined)?.total ?? 0 };
+}
+
+export async function setUserStatus(db: D1Database, googleSub: string, status: User['status']): Promise<void> {
+    const statements = [db.prepare('UPDATE users SET status = ? WHERE google_sub = ?').bind(status, googleSub)];
+    // A suspended member is signed out of the website too.
+    if (status === 'suspended') statements.push(db.prepare('DELETE FROM sessions WHERE google_sub = ?').bind(googleSub));
+    await db.batch(statements);
+}
+
+export async function setUserRole(db: D1Database, googleSub: string, role: User['role']): Promise<void> {
+    await db.prepare('UPDATE users SET role = ? WHERE google_sub = ?').bind(role, googleSub).run();
 }
