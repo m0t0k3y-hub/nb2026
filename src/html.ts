@@ -41,6 +41,13 @@ nav{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .toolbar input{font:inherit;padding:.45rem .7rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);flex:1;min-width:12rem}
 .flash{border-left:4px solid var(--accent)}
 .pager{display:flex;justify-content:space-between;margin-top:1rem}
+.flash.error{border-left-color:var(--danger)}
+.field{margin:1.1rem 0}
+.field label{display:block;font-weight:600;margin-bottom:.3rem}
+.field input:not([type]),.field textarea{width:100%;font:inherit;padding:.5rem .7rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.field textarea{resize:vertical}
+.field.check label{font-weight:400}
+.field .meta{font-size:.85rem;color:var(--muted);margin-top:.2rem}
 `;
 
 export interface PageOptions {
@@ -57,7 +64,7 @@ export function page(title: string, body: string, options: PageOptions = {}): Re
     headers.set('Content-Type', 'text/html; charset=utf-8');
     if (!headers.has('X-Frame-Options')) headers.set('X-Frame-Options', 'DENY');
     const nav = options.signedIn
-        ? `<nav>${options.admin ? '<a class="navlink" href="/admin">会員管理</a>' : ''}<a class="navlink" href="/account">アカウント</a><form method="post" action="/logout" class="inline"><button class="btn secondary">ログアウト</button></form></nav>`
+        ? `<nav>${options.admin ? '<a class="navlink" href="/admin">会員管理</a>' : ''}<a class="navlink" href="/profile">プロフィール</a><a class="navlink" href="/account">アカウント</a><form method="post" action="/logout" class="inline"><button class="btn secondary">ログアウト</button></form></nav>`
         : '';
     return new Response(
         `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

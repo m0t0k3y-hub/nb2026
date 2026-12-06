@@ -70,10 +70,10 @@ describe('skills over MCP', () => {
 });
 
 describe('skill tools (for clients without the Skills extension)', () => {
-    it('lists list_skills and read_skill_file as read-only tools', async () => {
+    it('lists the skill and profile tools as read-only', async () => {
         await connect();
         const { tools } = await client!.listTools();
-        expect(tools.map(t => t.name).sort()).toEqual(['list_skills', 'read_skill_file']);
+        expect(tools.map(t => t.name).sort()).toEqual(['get_user_profile', 'list_skills', 'read_skill_file']);
         for (const tool of tools) expect(tool.annotations?.readOnlyHint).toBe(true);
     });
 

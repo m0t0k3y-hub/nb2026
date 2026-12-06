@@ -5,6 +5,7 @@ import type { Env } from '../env';
 import { createVerifier, fetchGoogleUser, type GoogleConfig, googleAuthorizeUrl } from '../google';
 import { escape, page } from '../html';
 import { adminRoute } from './admin';
+import { profileRoute } from './profile';
 import { skills } from '../mcp';
 import {
     createSession,
@@ -106,6 +107,7 @@ async function account(request: Request, env: Env): Promise<Response> {
         `<h1>登録済みです</h1>
 <p class="muted">${escape(user.email)} でログインしています。</p>
 <div class="card"><strong>MCP サーバーの URL</strong><br><code>${escape(mcpUrl)}</code></div>
+<div class="card"><strong>プロフィール</strong><br>呼び方や、相談の前に知っておいてほしいことを書いておくと、スキルを使うときに AI アシスタントが読み込みます。<br><a href="/profile">プロフィールを編集する</a></div>
 <h2>ChatGPT から接続する</h2>
 <ol>
 <li><a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a> で「+」→「Add custom MCP server」を選ぶ</li>
@@ -227,11 +229,13 @@ function privacy(): Response {
 <p>nb2026 は、Google アカウントでの登録時に次の情報を保存します。</p>
 <ul>
 <li>Google アカウントの識別子（sub）とメールアドレス</li>
+<li>プロフィールに書いた内容（呼んでほしい名前、仕事・立場、好きなこと、知っておいてほしいこと）</li>
 <li>登録日時と最終ログイン日時</li>
 <li>ログイン状態を保つためのセッション（トークンはハッシュ化して保存）</li>
 <li>AI アシスタントに許可した接続の記録（トークンはハッシュ化して保存）</li>
 </ul>
-<p>これらは本人確認と MCP サーバーへの接続の許可にだけ使います。退会するとすべて削除されます。</p>`
+<p>これらは本人確認、MCP サーバーへの接続の許可、スキルでの利用にだけ使います。退会するとすべて削除されます。</p>
+<p>プロフィールは、「AI アシスタントにプロフィールを読み込ませる」がオンのとき、会員が接続を許可した AI アシスタント（ChatGPT、Claude など）がスキルを使う際に読み込みます。送られた内容は、その AI サービスの規約に従って扱われます。</p>`
     );
 }
 
@@ -243,6 +247,8 @@ export async function siteRoute(request: Request, env: Env): Promise<Response | 
 
     const admin = await adminRoute(request, env);
     if (admin) return admin;
+    const profile = await profileRoute(request, env);
+    if (profile) return profile;
 
     if (pathname === '/' && method === 'GET') return home(request, env);
     if (pathname === '/login' && method === 'GET') return login(env);
